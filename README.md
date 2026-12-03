@@ -259,3 +259,4 @@ The bot can go **completely silent** in specific chats (academic groups, employe
 >  *“The hardest choices require the strongest wills🗿.”*
 
 </div>
+# PYPPER-MD-VANG
