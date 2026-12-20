@@ -8,7 +8,7 @@
   },
   "env": {
     "SESSION_ID": {
-      "description": "REQUIRED: Your VANGUARD-MD;;; session id",
+      "description": "REQUIRED: Your PYPPER-MD;;; session id",
       "required": true
     }
   }

@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="https://files.catbox.moe/bjb9zv.jpg" alt="VANGUARD MD" width="500" style="border-radius: 20px;">
+<img src="https://files.catbox.moe/bjb9zv.jpg" alt="PYPPER MD" width="500" style="border-radius: 20px;">
 
 <br>
 <br>
 
-# 🤖 VANGUARD MD
+# 🤖 PYPPER MD
 
 ### Advanced Multi-Multisession WhatsApp Bot
 
@@ -13,7 +13,7 @@
   <a href="https://whatsapp.com/channel/0029Vb6RoNb0bIdgZPwcst2Y">
     <img alt="WhatsApp Channel" src="https://img.shields.io/badge/Join%20Channel-25D366?style=for-the-badge&logo=whatsapp&logoColor=white">
   </a>
-  <a href="https://github.com/mradminblue/vanguardmd/fork">
+  <a href="https://github.com/mradminblue/pypppermd/fork">
     <img src="https://img.shields.io/badge/Fork%20Repo-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="Fork on GitHub">
   </a>
 </p>
@@ -27,7 +27,7 @@
 
 <p>
   A powerful, fast, and feature-rich WhatsApp bot built on the <b>Baileys</b> library.<br>
-  VANGUARD MD brings advanced automation, group management, media tools,<br>
+  PYPPER MD brings advanced automation, group management, media tools,<br>
   AI commands, economy systems and deep customisation supporting more than one client — all from your WhatsApp Devices.
 </p>
 
@@ -43,7 +43,7 @@
 
 <div align="center">
 
-<a href="https://github.com/mradminblue/vanguardmd/fork">
+<a href="https://github.com/mradminblue/pypppermd/fork">
   <img src="https://img.shields.io/badge/1.%20FORK%20THE%20REPO-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="Fork Repo" width="260">
 </a>
 
@@ -57,8 +57,8 @@ Visit either pairing site to get your Session ID or pair via phone number:
 
 |Platform     |Link                                                                   |
 |:------------|:----------------------------------------------------------------------|
-|🚆 **PairCode1**|[vanguardmdpair.up.railway.app](https://vanguardmdpair.up.railway.app/)|
-|🎨 **PairCode2** |[vanguardmdpair.onrender.com](https://vanguardmdpair.onrender.com/)    |
+|🚀 **Vercel Pair**|[pyppper-pair-site.vercel.app](https://pyppper-pair-site.vercel.app/)|
+|🎨 **PairCode2** |[pypppermdpair.onrender.com](https://pypppermdpair.onrender.com/)    |
 
 -----
 ### 💾Free Server Options 
@@ -78,14 +78,14 @@ Visit either hosts to get your Free Sever For hosting Your Bot
 
 ## 📦 HOW TO CONNECT YOUR BOT
 
-You have **3 ways** to connect VANGUARD MD:
+You have **3 ways** to connect PYPPER MD:
 
 ### Method 1 — Session ID (Recommended)
 
 1. Visit any of the pairing sites above
 1. Enter your WhatsApp number
 1. Copy the pairing code → open WhatsApp → **Linked Devices → Link a Device → Link with phone number**
-1. Copy your generated **Session ID** (starts with `VANGUARD-MD;;;`)
+1. Copy your generated **Session ID** (starts with `PYPPER-MD;;;`)
 1. Paste it as `SESSION_ID` in your .env
 
 ### Method 2 — Phone Number (Terminal)
@@ -107,11 +107,11 @@ Or Run the bot and it will ask For any of the required methods above and you cho
 ### Deploy on Render / Railway / Koyeb / Bot-Hosting
 
 ```
-1. Fork the repo → https://github.com/mradminblue/vanguardmd/fork
+1. Fork the repo → https://github.com/mradminblue/pypppermd/fork
 2. Create a new Web Service on your chosen platform
 3. Connect your forked GitHub repo
 4. Set environment variables:
-   SESSION_ID   = VANGUARD-MD;;;your_session_here
+   SESSION_ID   = PYPPER-MD;;;your_session_here
 5. Set start command: node index.js
 6. Deploy!
 ```
@@ -127,8 +127,8 @@ Or Run the bot and it will ask For any of the required methods above and you cho
 
 ```bash
 # Clone your fork
-git clone https://github.com/mradminblue/vanguardmd.git
-cd vanguardmd
+git clone https://github.com/mradminblue/pypppermd.git
+cd pypppermd
 
 # Install dependencies
 npm install --legacy-peer-deps
@@ -142,7 +142,7 @@ node index.js
 
 # Run with PM2 (recommended for VPS)
 npm install -g pm2
-pm2 start index.js --name vanguard-md
+pm2 start index.js --name pyppper-md
 pm2 save
 pm2 startup
 ```
@@ -172,7 +172,7 @@ pm2 startup
 |**👥 Group Management**|Welcome/Goodbye, Kick, Promote, Demote, Add, Tagall, Hidetag, Poll, Group Info, Approve/Approveall, Kickall, Group Reset|
 |**🗑️ Anti-Delete**     |Recovers deleted messages and media, sends to owner instantly                                                           |
 |**👁️ Status Tools**    |Auto View, Auto React Status, Auto Save Status (all/contacts/numbers), Fetch & Save                                     |
-|**🤖 AI Commands**     |Claude, GPT, Grok, LLaMA, Meta AI, VANG AI                                                                              |
+|**🤖 AI Commands**     |Claude, GPT, Grok, LLaMA, Meta AI, PYPPER AI                                                                              |
 |**🎭 Fun Commands**    |8Ball, Anime, Dare, Truth, Quote, Joke, Meme, Roast, Compliment, Ship, Wasted                                           |
 |**🎮 Games**           |TicTacToe, RPS, Quiz, Coin, Dice, Guess                                                                                 |
 |**💰 Economy**         |Balance, Daily, Work, Rob, Transfer, Leaderboard                                                                        |
@@ -183,7 +183,7 @@ pm2 startup
 
 ## 🎛️ BOT MODES
 
-VANGUARD MD supports **4 powerful modes**:
+PYPPER MD supports **4 powerful modes**:
 
 |Mode         |Command   |Behaviour                                |
 |:------------|:---------|:----------------------------------------|
@@ -213,7 +213,7 @@ The bot can go **completely silent** in specific chats (academic groups, employe
 
 > This project is for **educational and personal use only**.  
 > The developers are not responsible for any misuse of this software.  
-> By using VANGUARD MD, you agree to comply with WhatsApp’s Terms of Service.  
+> By using PYPPER MD, you agree to comply with WhatsApp's Terms of Service.  
 > Do not use this bot for spam, harassment, or any activity that violates user privacy.
 
 -----
@@ -247,16 +247,16 @@ The bot can go **completely silent** in specific chats (academic groups, employe
 
 <br><br>
 
-<a href="https://github.com/mradminblue/vanguardmd/fork">
+<a href="https://github.com/mradminblue/pypppermd/fork">
   <img src="https://img.shields.io/badge/⭐%20Star%20%26%20Fork-Support%20the%20Project-orange?style=for-the-badge&logo=github">
 </a>
 
 <br><br>
 
-<code>VANGUARD MD IS ON FIRE 🔥</code> | <code>Made with ❤️ by Admin Blue 𓃵</code>
+<code>PYPPER MD IS ON FIRE 🔥</code> | <code>Made with ❤️ by Admin Blue 𓃵</code>
 
 > *“The best way to predict the future is to create it.”*
 >  *“The hardest choices require the strongest wills🗿.”*
 
 </div>
-# PYPPER-MD-VANG
+# PYPPER-MD
