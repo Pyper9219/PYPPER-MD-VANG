@@ -5,7 +5,12 @@
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');
-const sharp = require('sharp');
+let sharp = null;
+try {
+  sharp = require('sharp');
+} catch (e) {
+  console.log('[PYPPER-MD] sharp not available (native module), banner generation disabled:', e.message);
+}
 const EventEmitter = require('events');
 
 const BASE = path.join(__dirname, '..');
@@ -48,7 +53,7 @@ async function loadBanner() {
       bannerBuffer = fs.readFileSync(BANNER_PATH);
     } else if (fs.existsSync(fallbackPath)) {
       bannerBuffer = fs.readFileSync(fallbackPath);
-    } else {
+    } else if (sharp) {
       bannerBuffer = await sharp({
         create: { width: 1200, height: 630, channels: 3, background: { r: 10, g: 10, b: 42 } }
       })
