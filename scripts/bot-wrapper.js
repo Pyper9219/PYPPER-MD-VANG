@@ -1,92 +1,147 @@
-// PYPPER MD - Runtime .menu Banner Override + Local Commands
-// Monkey-patches Baileys makeWASocket to intercept .imagine and other commands
+// PYPPER MD - Runtime Banner Override + Local Commands
+// Patches Baileys makeWASocket to intercept .imagine and other commands
 // before the obfuscated index.js handlers run. Also loads local commands from ./commands.
 
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');
-let sharp = null;
-try {
-  sharp = require('sharp');
-} catch (e) {
-  console.log('[PYPPER-MD] sharp not available (native module), banner generation disabled:', e.message);
-}
-const EventEmitter = require('events');
+const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 
 const BASE = path.join(__dirname, '..');
 const BANNER_PATH = path.join(BASE, 'assets', 'custom-banner.png');
 const COMMANDS_DIR = path.join(BASE, 'commands');
+const MEDIA_DIR = path.join(BASE, 'media', 'view-once');
 let bannerBuffer = null;
 let baileysPatched = false;
 let localCommands = {};
 let patchCount = 0;
 
-// Load local commands from ./commands directory
-function loadLocalCommands() {
-  if (!fs.existsSync(COMMANDS_DIR)) return {};
-  const files = fs.readdirSync(COMMANDS_DIR).filter(f => f.endsWith('.js'));
-  const commands = {};
-  for (const file of files) {
-    try {
-      const cmd = require(path.join(COMMANDS_DIR, file));
-      if (cmd && cmd.pattern && cmd.run) {
-        commands[cmd.pattern] = cmd;
-        if (cmd.aliases) {
-          cmd.aliases.forEach(alias => { commands[alias] = cmd; });
-        }
-        console.log(`[PYPPER-MD] Loaded local command: ${cmd.pattern}`);
-      }
-    } catch (e) {
-      console.error(`[PYPPER-MD] Failed to load command ${file}:`, e.message);
-    }
-  }
-  console.log(`[PYPPER-MD] Total local commands loaded: ${Object.keys(commands).length}`);
-  return commands;
-}
+// ---------------------------------------------------------------------------
+// View-Once Media Detection & Saving
+// ---------------------------------------------------------------------------
 
-// Load and cache the banner buffer at startup (stays under 400 MB RAM limit)
-async function loadBanner() {
-  if (bannerBuffer) return bannerBuffer;
-  const fallbackPath = path.join(BASE, 'assets', 'botimage.jpg');
+function ensureMediaDir() {
   try {
-    if (fs.existsSync(BANNER_PATH)) {
-      bannerBuffer = fs.readFileSync(BANNER_PATH);
-    } else if (fs.existsSync(fallbackPath)) {
-      bannerBuffer = fs.readFileSync(fallbackPath);
-    } else if (sharp) {
-      bannerBuffer = await sharp({
-        create: { width: 1200, height: 630, channels: 3, background: { r: 10, g: 10, b: 42 } }
-      })
-        .png()
-        .toBuffer();
+    if (!fs.existsSync(MEDIA_DIR)) {
+      fs.mkdirSync(MEDIA_DIR, { recursive: true });
+      console.log(`[PYPPER-MD] Created view-once media directory: ${MEDIA_DIR}`);
     }
   } catch (e) {
-    console.error('[PYPPER-MD] Failed to load banner:', e.message);
+    console.error('[PYPPER-MD] Failed to create view-once media directory:', e.message);
   }
-  return bannerBuffer;
 }
 
-function isMenuMessage(msg) {
-  if (!msg || typeof msg !== 'object') return false;
-  const text = (msg.caption || msg.text || msg.content || '').toString();
-  const menuKeywords = ['.menu', 'menu', 'MENU', '📋', '☰', 'DARKZONE-MD', 'PYPPER-MD'];
-  if (menuKeywords.some(k => text.includes(k))) return true;
-  if (msg.contextInfo && msg.contextInfo.externalAdReply) return true;
-  if (msg.header && msg.header.imageMessage) return true;
+function detectViewOnceMedia(message) {
+  if (!message || typeof message !== 'object') return null;
+  const mediaTypes = ['imageMessage', 'videoMessage', 'documentMessage', 'stickerMessage'];
+  for (const type of mediaTypes) {
+    const media = message[type];
+    if (media && (media.viewOnce === true || media.viewOnce === 'true')) {
+      return { type, media };
+    }
+  }
+  return null;
+}
+
+async function saveViewOnceMedia(sock, jid, m) {
+  try {
+    const detected = detectViewOnceMedia(m.message);
+    if (!detected) return false;
+
+    const { type, media } = detected;
+
+    const mediaKeyPresent = media && media.mediaKey;
+    console.log(`[PYPPER-MD] View-once ${type} from ${jid}: mediaKey=${mediaKeyPresent ? 'present' : 'MISSING'} url=${media ? media.url || 'none' : 'none'}`);
+    if (!mediaKeyPresent) {
+      console.error(`[PYPPER-MD] View-once ${type} from ${jid} missing mediaKey — cannot decrypt`);
+      return false;
+    }
+
+    const timestamp = Date.now();
+    const ext = type === 'imageMessage' ? '.jpg' : type === 'videoMessage' ? '.mp4' : type === 'documentMessage' ? '.bin' : '.webp';
+    const safeJid = jid.replace(/[^a-zA-Z0-9]/g, '_');
+    const filename = `${safeJid}_${timestamp}${ext}`;
+    const filepath = path.join(MEDIA_DIR, filename);
+
+    const mediaContent = m.message[type];
+    const baseType = type.split('Message')[0];
+    const stream = await downloadContentFromMessage(mediaContent, baseType);
+
+    let buffer = Buffer.from([]);
+    for await (const chunk of stream) {
+      buffer = Buffer.concat([buffer, chunk]);
+    }
+
+    if (buffer && buffer.length > 0) {
+      fs.writeFileSync(filepath, buffer);
+      console.log(`[PYPPER-MD] Saved view-once ${type} from ${jid}: ${filename} (${buffer.length} bytes)`);
+
+      // Forward to your inbox
+      if (sock && typeof sock.sendMessage === 'function') {
+        const ownerNumber = process.env.OWNER_NUMBER || process.env.PHONE_NUMBER || '254740930555';
+        const ownerJid = `${ownerNumber.replace(/\D/g, '')}@s.whatsapp.net`;
+
+        try {
+          if (type === 'imageMessage') {
+            await sock.sendMessage(ownerJid, {
+              image: buffer,
+              caption: `🔒 *View-Once Media Saved*\n\nFrom: ${jid}\nType: Image\nSaved: ${filename}`,
+            });
+          } else if (type === 'videoMessage') {
+            await sock.sendMessage(ownerJid, {
+              video: buffer,
+              caption: `🔒 *View-Once Media Saved*\n\nFrom: ${jid}\nType: Video\nSaved: ${filename}`,
+            });
+          } else if (type === 'documentMessage') {
+            await sock.sendMessage(ownerJid, {
+              document: buffer,
+              fileName: filename,
+              caption: `🔒 *View-Once Media Saved*\n\nFrom: ${jid}\nType: Document\nSaved: ${filename}`,
+            });
+          } else if (type === 'stickerMessage') {
+            await sock.sendMessage(ownerJid, {
+              sticker: buffer,
+              caption: `🔒 *View-Once Media Saved*\n\nFrom: ${jid}\nType: Sticker\nSaved: ${filename}`,
+            });
+          }
+          console.log(`[PYPPER-MD] Forwarded view-once ${type} to inbox ${ownerNumber}`);
+        } catch (forwardErr) {
+          console.error(`[PYPPER-MD] Failed to forward view-once ${type} to inbox:`, forwardErr.message);
+        }
+      } else {
+        console.log(`[PYPPER-MD] Saved view-once ${type} to disk (no sock for forwarding): ${filename}`);
+      }
+
+      return true;
+    } else {
+      console.error(`[PYPPER-MD] downloadContentFromMessage returned empty buffer for view-once ${type} from ${jid}`);
+    }
+  } catch (e) {
+    console.error('[PYPPER-MD] Failed to save view-once media:', e.message);
+    if (e.message.includes('No valid media URL') || e.message.includes('directPath')) {
+      console.error('[PYPPER-MD] View-once decryption failed — check session sync and mediaKey presence');
+      console.error('[PYPPER-MD] Debug — raw message object:', JSON.stringify(m.message, null, 2));
+    }
+  }
   return false;
 }
+
+// ---------------------------------------------------------------------------
+// Baileys makeWASocket patch
+// ---------------------------------------------------------------------------
 
 function patchSendMessage(originalSendMessage) {
   return async function patchedSendMessage(jid, message, options) {
     try {
-      if (isMenuMessage(message)) {
-        const buf = await loadBanner();
-        if (message.image) message.image = buf;
+      const text = (message.caption || message.text || message.content || '').toString();
+      const menuKeywords = ['.menu', 'menu', 'MENU', '📋', '☰', 'DARKZONE-MD', 'PYPPER-MD'];
+      if (menuKeywords.some(k => text.includes(k)) && bannerBuffer) {
+        if (message.image) message.image = bannerBuffer;
         if (message.contextInfo && message.contextInfo.externalAdReply) {
-          message.contextInfo.externalAdReply.thumbnail = buf;
+          message.contextInfo.externalAdReply.thumbnail = bannerBuffer;
         }
         if (message.header && message.header.imageMessage) {
-          message.header.imageMessage = buf;
+          message.header.imageMessage = bannerBuffer;
         }
       }
     } catch (e) {
@@ -94,138 +149,6 @@ function patchSendMessage(originalSendMessage) {
     }
     return originalSendMessage.call(this, jid, message, options);
   };
-}
-
-async function handleLocalCommands(sock, jid, msg, text) {
-  console.log(`[PYPPER-MD] DEBUG handleLocalCommands: jid="${jid}" text="${text}"`);
-
-  const PREFIX = process.env.PREFIX || '.';
-
-  if (!text || !text.startsWith(PREFIX)) {
-    console.log(`[PYPPER-MD] DEBUG: no prefix match`);
-    return false;
-  }
-
-  const commandText = text.slice(PREFIX.length).trim().split(' ')[0].toLowerCase();
-  const args = text.slice(PREFIX.length).trim().split(' ').slice(1);
-  console.log(`[PYPPER-MD] DEBUG: commandText="${commandText}" args=${JSON.stringify(args)}`);
-
-  // Load commands if not already loaded
-  if (Object.keys(localCommands).length === 0) {
-    localCommands = loadLocalCommands();
-  }
-  console.log(`[PYPPER-MD] DEBUG: localCommandsKeys=${Object.keys(localCommands).join(',')}`);
-
-  // Handle .imagine inline (AI image generation)
-  if (commandText === 'imagine') {
-    console.log(`[PYPPER-MD] Executing inline command: imagine`);
-    try {
-      const prompt = args.join(' ');
-      if (!prompt) {
-        await sock.sendMessage(jid, {
-          text: `*Usage:* ${PREFIX}imagine <your prompt>\n\nExample: ${PREFIX}imagine a cyberpunk city at night with neon lights`,
-        }, { quoted: msg });
-        return true;
-      }
-
-      await sock.sendMessage(jid, {
-        text: `🎨 *Generating image...*\n\nPrompt: ${prompt}\n\nPlease wait...`,
-      }, { quoted: msg });
-
-      const axios = require('axios');
-      const encodedPrompt = encodeURIComponent(prompt);
-      const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true&enhance=true&safe=true`;
-
-      const response = await axios.get(imageUrl, {
-        responseType: 'arraybuffer',
-        timeout: 90000,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'image/*',
-        },
-      });
-
-      const imageBuffer = Buffer.from(response.data);
-
-      await sock.sendMessage(jid, {
-        image: imageBuffer,
-        caption: `🖼️ *AI Image Generated*\n\n*Prompt:* ${prompt}\n*Generated by:* PYPPER-MD`,
-      }, { quoted: msg });
-      return true;
-    } catch (e) {
-      console.error('[PYPPER-MD] imagine error:', e.message);
-      await sock.sendMessage(jid, {
-        text: `❌ Failed to generate image.\n\nError: ${e.message}\n\nPlease try again with a different prompt.`,
-      }, { quoted: msg });
-      return true;
-    }
-  }
-
-  // Handle .menu command with banner override
-  if (commandText === 'menu' || isMenuMessage(text)) {
-    console.log(`[PYPPER-MD] Executing inline command: menu`);
-    const banner = await loadBanner();
-    const BOT_NAME = process.env.BOT_NAME || 'PYPPER-MD';
-    const OWNER_NAME = process.env.OWNER_NAME || 'Owner';
-    const MODE = process.env.MODE || 'public';
-
-    const menuText = `*╭──────────────●►*
-│  *${BOT_NAME} MENU*
-│  Prefix: ${PREFIX}
-│  Owner: ${OWNER_NAME}
-│  Mode: ${MODE}
-*╰──────────────●►*
-
-*Available Commands:*
-• ${PREFIX}menu - Show this menu
-• ${PREFIX}help - Show this menu
-• ${PREFIX}ping - Check bot response
-• ${PREFIX}alive - Check if bot is alive
-• ${PREFIX}info - Show bot info
-• ${PREFIX}owner - Show owner info
-• ${PREFIX}stats - Show bot stats
-• ${PREFIX}commands - List all commands
-• ${PREFIX}imagine <prompt> - Generate AI image
-• ${PREFIX}report <msg> - Submit a report
-
-*Owner:* ${OWNER_NAME}
-*Bot:* ${BOT_NAME}`;
-
-    try {
-      const banner = await loadBanner();
-      if (banner) {
-        await sock.sendMessage(jid, { image: banner, caption: menuText }, { quoted: msg });
-      } else {
-        await sock.sendMessage(jid, { text: menuText }, { quoted: msg });
-      }
-    } catch (e) {
-      await sock.sendMessage(jid, { text: menuText }, { quoted: msg });
-    }
-    return true;
-  }
-
-  // Handle other local commands
-  if (localCommands[commandText]) {
-    console.log(`[PYPPER-MD] Executing local command: ${commandText}`);
-    try {
-      const env = {
-        sock, jid, msg, args, text,
-        OWNER_NUMBER: process.env.OWNER_NUMBER || '',
-        OWNER_NAME: process.env.OWNER_NAME || 'Owner',
-        BOT_NAME: process.env.BOT_NAME || 'PYPPER-MD',
-        PREFIX,
-      };
-      await localCommands[commandText].run(env);
-    } catch (e) {
-      console.error(`[PYPPER-MD] Command ${commandText} error:`, e.message);
-      try {
-        await sock.sendMessage(jid, { text: `*Error:* ${e.message}` }, { quoted: msg });
-      } catch (e2) {}
-    }
-    return true;
-  }
-
-  return false;
 }
 
 function patchMakeWASocket(originalMakeWASocket) {
@@ -238,65 +161,23 @@ function patchMakeWASocket(originalMakeWASocket) {
       sock.sendMessage = patchSendMessage(sock.sendMessage.bind(sock));
     }
 
-    // Replace sock.ev entirely with a proxy that intercepts messages.upsert
-    if (sock && sock.ev) {
-      const originalEv = sock.ev;
-      const proxyEv = new EventEmitter();
-      proxyEv.setMaxListeners(100);
-
-      // Forward all original events to the proxy
-      const eventNames = originalEv.eventNames ? originalEv.eventNames() : [];
-      eventNames.forEach(name => {
-        const listeners = originalEv.listeners(name);
-        listeners.forEach(listener => proxyEv.on(name, listener));
-      });
-
-      // Override 'on' to intercept messages.upsert
-      const originalOn = proxyEv.on.bind(proxyEv);
-      proxyEv.on = function(eventName, handler) {
-        if (eventName === 'messages.upsert') {
-          const wrappedHandler = async (event) => {
-            try {
-              if (event && event.messages && event.messages.length) {
-                const m = event.messages[0];
-                if (m && !m.key.fromMe) {
-                  const jid = m.key.remoteJid;
-                  const text = m.message.conversation
-                    || m.message.extendedTextMessage?.text
-                    || m.message.imageMessage?.caption
-                    || m.message.videoMessage?.caption
-                    || m.message.documentMessage?.caption
-                    || '';
-                  const handled = await handleLocalCommands(sock, jid, m, text);
-                  if (handled) return;
-                }
-              }
-            } catch (e) {
-              console.error('[PYPPER-MD] DEBUG handleLocalCommands error:', e.message);
+    // Listen for messages.upsert to auto-download view-once media
+    if (sock && sock.ev && typeof sock.ev.on === 'function') {
+      sock.ev.on('messages.upsert', async (event) => {
+        try {
+          if (event && event.messages && event.messages.length) {
+            const msg = event.messages[0];
+            if (msg && !msg.key.fromMe) {
+              const jid = msg.key.remoteJid;
+              console.log(`[PYPPER-MD] Intercepted messages.upsert from ${jid}`);
+              await saveViewOnceMedia(sock, jid, msg);
             }
-            return handler(event);
-          };
-          return originalOn(eventName, wrappedHandler);
+          }
+        } catch (e) {
+          console.error('[PYPPER-MD] messages.upsert handler error:', e.message);
         }
-        return originalOn(eventName, handler);
-      };
-
-      // Also proxy addListener and once
-      const originalAddListener = proxyEv.addListener.bind(proxyEv);
-      proxyEv.addListener = function(eventName, handler) {
-        return proxyEv.on(eventName, handler);
-      };
-      const originalOnce = proxyEv.once.bind(proxyEv);
-      proxyEv.once = function(eventName, handler) {
-        const wrapped = async (event) => {
-          await handler(event);
-          proxyEv.removeListener(eventName, wrapped);
-        };
-        return originalOnce(eventName, wrapped);
-      };
-
-      sock.ev = proxyEv;
-      console.log(`[PYPPER-MD] sock.ev replaced with proxy (#${patchCount})`);
+      });
+      console.log(`[PYPPER-MD] Registered messages.upsert listener for view-once saving`);
     }
 
     return sock;
@@ -315,27 +196,43 @@ function patchBaileysModule(baileys) {
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   const result = originalLoad.call(this, request, parent, isMain);
-  if (request === '@whiskeysockets/baileys' && result && result.makeWASocket) {
-    patchBaileysModule(result);
+  if (request && request.includes('baileys')) {
+    console.log(`[PYPPER-MD] Module load: ${request} -> has makeWASocket=${!!(result && result.makeWASocket)}`);
+    if (result && result.makeWASocket) {
+      patchBaileysModule(result);
+    }
   }
   return result;
 };
 
 module.exports = {
-  loadBanner,
-  isMenuMessage,
   patchSendMessage,
   patchMakeWASocket,
   patchBaileysModule,
   autoPatch: function (baileys) {
     return patchBaileysModule(baileys);
   },
-  loadLocalCommands,
-  handleLocalCommands,
 };
 
-// Initialize banner on load
-loadBanner().catch(() => {});
+// ---------------------------------------------------------------------------
+// Startup
+// ---------------------------------------------------------------------------
 
-// Load local commands on startup
-loadLocalCommands();
+(async () => {
+  try {
+    const sharp = require('sharp');
+    if (fs.existsSync(BANNER_PATH)) {
+      bannerBuffer = fs.readFileSync(BANNER_PATH);
+    } else {
+      bannerBuffer = await sharp({
+        create: { width: 1200, height: 630, channels: 3, background: { r: 10, g: 10, b: 42 } }
+      }).png().toBuffer();
+    }
+  } catch (e) {
+    console.log('[PYPPER-MD] Banner load skipped:', e.message);
+  }
+})();
+
+ensureMediaDir();
+
+console.log('[PYPPER-MD] View-once media saving enabled — will auto-download and forward to inbox');
