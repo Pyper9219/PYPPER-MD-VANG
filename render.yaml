@@ -3,6 +3,9 @@ services:
     name: pyppper-md
     runtime: node
     plan: free
+    region: oregon
+    autoDeploy: true
+    healthCheckPath: /health
     buildCommand: npm install --legacy-peer-deps
     startCommand: node start.js
     envVars:
@@ -12,5 +15,7 @@ services:
         sync: false
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: 20.x
       - key: YOUTUBE_DL_SKIP_PYTHON_CHECK
         value: "1"

@@ -44,6 +44,49 @@ function rewriteHtml(body) {
   return html;
 }
 
+// Also patch Express app.listen if express is used
+try {
+  const express = require('express');
+  const originalExpressListen = express.application.listen;
+  const listenHost = '0.0.0.0';
+  express.application.listen = function(port, ...args) {
+    const listenPort = process.env.PORT ? parseInt(process.env.PORT, 10) || 3000 : (typeof port === 'number' ? port : 3000);
+    if (typeof port === 'number' && (args.length === 0 || typeof args[0] === 'function' || typeof args[0] === 'object')) {
+      console.log('[PYPPER-MD] Binding Express server to 0.0.0.0:' + listenPort);
+      return originalExpressListen.call(this, listenPort, listenHost, ...args.slice(args[0] === 'function' ? 0 : 1));
+    }
+    if (typeof port === 'number' && typeof args[0] === 'string') {
+      console.log('[PYPPER-MD] Binding Express server to ' + args[0] + ':' + port);
+      return originalExpressListen.call(this, port, args[0], ...args.slice(1));
+    }
+    return originalExpressListen.call(this, port, ...args);
+  };
+} catch (e) {
+  // Express not loaded yet, will be patched when loaded
+  const Module = require('module');
+  const originalLoad = Module._load;
+  Module._load = function(request, parent, isMain) {
+    const result = originalLoad.call(this, request, parent, isMain);
+    if (request === 'express' && result && result.application && result.application.listen) {
+      const originalExpressListen = result.application.listen;
+      const listenHost = '0.0.0.0';
+      result.application.listen = function(port, ...args) {
+        const listenPort = process.env.PORT ? parseInt(process.env.PORT, 10) || 3000 : (typeof port === 'number' ? port : 3000);
+        if (typeof port === 'number' && (args.length === 0 || typeof args[0] === 'function' || typeof args[0] === 'object')) {
+          console.log('[PYPPER-MD] Binding Express server to 0.0.0.0:' + listenPort);
+          return originalExpressListen.call(this, listenPort, listenHost, ...args.slice(args[0] === 'function' ? 0 : 1));
+        }
+        if (typeof port === 'number' && typeof args[0] === 'string') {
+          console.log('[PYPPER-MD] Binding Express server to ' + args[0] + ':' + port);
+          return originalExpressListen.call(this, port, args[0], ...args.slice(1));
+        }
+        return originalExpressListen.call(this, port, ...args);
+      };
+    }
+    return result;
+  };
+}
+
 function normalizeArgs(chunk, encoding, callback) {
   // end(callback) → chunk is actually the callback
   if (chunk && typeof chunk === 'function') {
